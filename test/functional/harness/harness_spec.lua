@@ -62,8 +62,9 @@ end
 ---@param suite_dir string
 ---@param extra_args? string[]
 ---@param runner_args? string[] Runner args (-P, -X), before the harness args.
+---@param extra_env? table<string, string?>
 ---@return integer, string
-local function run_harness(suite_dir, extra_args, runner_args)
+local function run_harness(suite_dir, extra_args, runner_args, extra_env)
   local env_root = t.tmpname(false)
   mkdir(env_root)
   mkdir(env_root .. '/config')
@@ -94,7 +95,7 @@ local function run_harness(suite_dir, extra_args, runner_args)
 
   local handle = assert(uv.spawn(nvim_prog, {
     args = args,
-    env = make_env({
+    env = make_env(vim.tbl_extend('force', {
       NVIM_TEST = '1',
       TEST_COLORS = '0',
       TEST_JOBS = '2',
@@ -106,7 +107,7 @@ local function run_harness(suite_dir, extra_args, runner_args)
       NVIM_LOG_FILE = env_root .. '/nvim.log',
       TMPDIR = env_root .. '/tmp',
       SHELL = os.getenv('SHELL') or 'sh',
-    }),
+    }, extra_env or {})),
     stdio = { nil, stdout, stderr },
     hide = true,
   }, function(code, _signal)
@@ -144,8 +145,10 @@ end
 
 ---@param suite_dir string
 ---@param extra_args? string[]
-local function assert_harness_passes(suite_dir, extra_args)
-  local code, output = run_harness(suite_dir, extra_args)
+---@param runner_args? string[]
+---@param extra_env? table<string, string?>
+local function assert_harness_passes(suite_dir, extra_args, runner_args, extra_env)
+  local code, output = run_harness(suite_dir, extra_args, runner_args, extra_env)
   eq(0, code, output)
   matches('PASSED', output, true)
 end
@@ -232,6 +235,28 @@ describe('test harness', function()
     })
 
     assert_harness_passes(suite_dir)
+  end)
+
+  it('isolates git configuration from user and system env', function()
+    local expected_null = vim.fn.has('win32') == 1 and 'NUL' or '/dev/null'
+    local suite_dir = write_suite({
+      ['git_env_spec.lua'] = string.format(
+        [[
+          describe('git env', function()
+            it('ignores user and system git config', function()
+              eq(%q, vim.env.GIT_CONFIG_GLOBAL)
+              eq('1', vim.env.GIT_CONFIG_NOSYSTEM)
+            end)
+          end)
+        ]],
+        expected_null
+      ),
+    })
+
+    assert_harness_passes(suite_dir, nil, nil, {
+      GIT_CONFIG_GLOBAL = '/leaked/gitconfig',
+      GIT_CONFIG_NOSYSTEM = '0',
+    })
   end)
 
   it('restores globals between files', function()

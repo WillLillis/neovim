@@ -80,7 +80,7 @@ local function git_cmd(cmd, repo_name)
 
   cmd = vim.list_extend(git_cmd_prefix, cmd)
   local cwd = repo_get_path(repo_name)
-  local sys_opts = { cwd = cwd, text = true, clear_env = true }
+  local sys_opts = { cwd = cwd, text = true }
   local out = n.system_sync(cmd, sys_opts)
   if out.code ~= 0 then
     error(out.stderr)

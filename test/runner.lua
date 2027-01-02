@@ -21,13 +21,16 @@ end
 
 --- Inits the env of Nvim instances (and shells) spawned by tests, independent of the user's env.
 local function init_env()
+  local is_win = vim.fn.has('win32') == 1
   vim.env.LC_ALL = 'en_US.UTF-8' -- Some tests are locale-sensitive.
   vim.env.HISTFILE = '/dev/null' -- Don't write to the user's ~/.bash_history.
   vim.env.NVIM = nil -- Clear $NVIM in case tests are running from Nvim. #11009
   vim.env.XDG_DATA_DIRS = nil
   vim.env.TMUX = nil -- Nvim TUI shouldn't think it's running in tmux. #34173
   vim.env.SSH_CONNECTION = nil -- Default 'statusline' shouldn't show the hostname.
-  if vim.fn.has('win32') == 0 then
+  vim.env.GIT_CONFIG_GLOBAL = is_win and 'NUL' or '/dev/null' -- Ignore user git config.
+  vim.env.GIT_CONFIG_NOSYSTEM = '1' -- Ignore system git config.
+  if not is_win then
     vim.env.SHELL = 'sh' -- Tests assume POSIX "sh" and may fail if SHELL=fish. #24941 #6172
   end
 end
